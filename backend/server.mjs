@@ -22,7 +22,10 @@ app.use((req, res, next) => {
   if (process.env.NODE_ENV === 'production' && !req.secure) return res.sendStatus(403);
   next();
 });
-const origins = new Set((WEB_ORIGINS || '').split(',').map(value => value.trim()));
+const origins = new Set([
+  'https://billing-platform.netlify.app',
+  ...(WEB_ORIGINS || '').split(',').map(value => value.trim()).filter(Boolean),
+]);
 app.use(cors({ origin: (origin, done) => done(null,
   !origin || origins.has(origin) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) }));
 app.use(express.json({ limit: '1mb' }));

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/logo_image_widget.dart';
 import '../../core/utils/number_to_words.dart';
 import '../../core/utils/pdf_generator.dart';
 import '../../models/invoice/bill.dart';
@@ -11,7 +11,7 @@ import '../../viewmodels/settings_viewmodel.dart';
 
 import '../generate_bill/generate_bill_page.dart';
 import '../../viewmodels/history_viewmodel.dart';
-import '../../core/services/mongo_service.dart';
+import '../../core/services/billing_repository.dart';
 import '../../core/utils/currency_formatter.dart';
 
 class BillDetailsPage extends StatefulWidget {
@@ -136,9 +136,15 @@ class _BillDetailsPageState extends State<BillDetailsPage> {
   );
 
     if (result != null && mounted) {
+      final previousPayment = _bill.advancePayment;
       _bill.advancePayment = result;
-      await _bill.save();
-      MongoService.instance.saveBill(_bill);
+      try {
+        await BillingRepository.instance.saveBill(_bill);
+      } catch (error) {
+        _bill.advancePayment = previousPayment;
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+        return;
+      }
       if (mounted) {
         context.read<HistoryViewModel>().loadBills();
         setState(() {});
@@ -159,13 +165,17 @@ class _BillDetailsPageState extends State<BillDetailsPage> {
     setState(() => _isGeneratingPdf = true);
     try {
       final settings = context.read<SettingsViewModel>();
-      final file = await PdfGenerator.generateBillPdf(
+      final bytes = await PdfGenerator.generateBillPdfBytes(
         _bill,
         settings.shopName,
-        logoImagePath: settings.settings.logoImagePath,
+        logoImagePath: settings.logoPath,
       );
-      await Share.shareXFiles([XFile(file.path)],
-          text: 'Bill ${_bill.billNumber} from ${settings.shopName}');
+      await Printing.sharePdf(
+        bytes: bytes,
+        filename: 'bill_${_bill.billNumber}.pdf',
+        subject: '${settings.shopName} · Invoice ${_bill.billNumber}',
+        body: 'Invoice ${_bill.billNumber} from ${settings.shopName}.',
+      );
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -184,12 +194,12 @@ class _BillDetailsPageState extends State<BillDetailsPage> {
     setState(() => _isGeneratingPdf = true);
     try {
       final settings = context.read<SettingsViewModel>();
-      final file = await PdfGenerator.generateBillPdf(
+      final bytes = await PdfGenerator.generateBillPdfBytes(
         _bill,
         settings.shopName,
-        logoImagePath: settings.settings.logoImagePath,
+        logoImagePath: settings.logoPath,
       );
-      await Printing.layoutPdf(onLayout: (_) async => await file.readAsBytes());
+      await Printing.layoutPdf(onLayout: (_) async => bytes);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -212,7 +222,7 @@ class _BillDetailsPageState extends State<BillDetailsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text('Bill ${bill.billNumber}'),
+        title: Text('${settings.shopName} · ${bill.billNumber}', overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
             icon: const Icon(Icons.edit_rounded),
@@ -267,7 +277,7 @@ class _BillDetailsPageState extends State<BillDetailsPage> {
                     children: [
                       Builder(
                         builder: (context) {
-                          final logoFile = settings.logoFile;
+                          final logoPath = settings.logoPath;
                           return Container(
                             width: 60,
                             height: 60,
@@ -277,22 +287,15 @@ class _BillDetailsPageState extends State<BillDetailsPage> {
                                   color: AppTheme.gold.withValues(alpha: 0.6), width: 2),
                             ),
                             child: ClipOval(
-                              child: logoFile != null
-                                  ? Image.file(
-                                      logoFile,
-                                      width: 60,
-                                      height: 60,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (ctx, err, stack) =>
-                                          const Center(
-                                        child: Icon(Icons.camera_alt_rounded,
-                                            size: 28, color: AppTheme.gold),
-                                      ),
-                                    )
-                                  : const Center(
-                                      child: Icon(Icons.camera_alt_rounded,
-                                          size: 28, color: AppTheme.gold),
-                                    ),
+                              child: LogoImageWidget(
+                                path: logoPath,
+                                width: 60,
+                                height: 60,
+                                fallback: const Center(
+                                  child: Icon(Icons.camera_alt_rounded,
+                                      size: 28, color: AppTheme.gold),
+                                ),
+                              ),
                             ),
                           );
                         },

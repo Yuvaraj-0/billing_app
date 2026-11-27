@@ -1,10 +1,9 @@
+import '../constants/app_constants.dart';
 import 'package:flutter/foundation.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import '../models/invoice/bill.dart';
 import '../models/invoice/bill_item.dart';
 import '../models/package_model.dart';
-import '../constants/app_constants.dart';
-import '../core/services/mongo_service.dart';
+import '../core/services/billing_repository.dart';
 
 class BillFormViewModel extends ChangeNotifier {
   final List<BillItem> _items = [];
@@ -162,8 +161,7 @@ class BillFormViewModel extends ChangeNotifier {
         if (userId != null && (_editingBill!.userId == null || _editingBill!.userId!.isEmpty)) {
           _editingBill!.userId = userId;
         }
-        await _editingBill!.save();
-        MongoService.instance.saveBill(_editingBill!);
+        await BillingRepository.instance.saveBill(_editingBill!);
 
         _isLoading = false;
         notifyListeners();
@@ -171,7 +169,7 @@ class BillFormViewModel extends ChangeNotifier {
       }
 
       final bill = Bill(
-        billNumber: _billNumber,
+        billNumber: _billNumber.isEmpty ? await BillingRepository.instance.nextBillNumber() : _billNumber,
         customerName: _customerName.trim(),
         customerPhone: _customerPhone.trim().isEmpty ? null : _customerPhone.trim(),
         serviceType: _serviceType,
@@ -184,9 +182,7 @@ class BillFormViewModel extends ChangeNotifier {
         userId: userId,
       );
 
-      final box = Hive.box<Bill>(AppConstants.billsBoxName);
-      await box.add(bill);
-      MongoService.instance.saveBill(bill);
+      await BillingRepository.instance.saveBill(bill);
 
       _isLoading = false;
       notifyListeners();

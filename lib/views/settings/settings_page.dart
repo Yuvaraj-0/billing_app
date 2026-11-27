@@ -1,9 +1,10 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/services/mongo_service.dart';
+import '../../core/widgets/logo_image_widget.dart';
+import '../../core/services/billing_repository.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../models/package_model.dart';
 import '../../viewmodels/settings_viewmodel.dart';
@@ -50,7 +51,12 @@ class _SettingsPageState extends State<SettingsPage> {
       return;
     }
 
-    await vm.updateShopName(shopName);
+    try {
+      await vm.updateShopName(shopName);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      return;
+    }
     setState(() => _editing = false);
 
     if (mounted) {
@@ -75,7 +81,7 @@ class _SettingsPageState extends State<SettingsPage> {
       final authVm = context.read<AuthViewModel>();
       final historyVm = context.read<HistoryViewModel>();
       final newCount =
-          await historyVm.syncWithMongo(userId: authVm.currentUser?.id);
+          await historyVm.refreshBills(userId: authVm.currentUser?.id);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -113,7 +119,7 @@ class _SettingsPageState extends State<SettingsPage> {
         title: const Text('Log Out',
             style: TextStyle(color: AppTheme.textPrimary)),
         content: const Text(
-          'Are you sure you want to log out from MK Star?',
+          'Sign out of your account?',
           style: TextStyle(color: AppTheme.textSecondary),
         ),
         actions: [
@@ -146,7 +152,7 @@ class _SettingsPageState extends State<SettingsPage> {
         title: const Text('Clear All Data',
             style: TextStyle(color: AppTheme.textPrimary)),
         content: const Text(
-          'This will permanently delete ALL bills from local storage and cloud, and reset the bill counter. This action cannot be undone!',
+          'This permanently deletes every bill in your shared account from Android and web.',
           style: TextStyle(color: AppTheme.textSecondary),
         ),
         actions: [
@@ -166,11 +172,16 @@ class _SettingsPageState extends State<SettingsPage> {
     );
 
     if (confirmed == true && mounted) {
-      await context.read<SettingsViewModel>().clearAllData();
+      try {
+        await context.read<SettingsViewModel>().clearAllData();
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+        return;
+      }
       if (mounted) {
         context.read<HistoryViewModel>().loadBills();
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('All data cleared locally and from cloud')),
+          const SnackBar(content: Text('All bills deleted from the shared account')),
         );
       }
     }
@@ -222,84 +233,27 @@ class _SettingsPageState extends State<SettingsPage> {
     }
   }
 
-  void _showImageSourcePicker(BuildContext context) {
-    showModalBottomSheet(
+  Future<void> _editLogo() async {
+    final vm = context.read<SettingsViewModel>();
+    var url = vm.logoPath ?? '';
+    final entered = await showDialog<String>(
       context: context,
-      backgroundColor: AppTheme.cardDark,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 20),
-                decoration: BoxDecoration(
-                  color: AppTheme.divider,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const Text(
-                'Choose Logo Source',
-                style: TextStyle(
-                  color: AppTheme.textPrimary,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _ImageSourceOption(
-                    icon: Icons.photo_library_rounded,
-                    label: 'Gallery',
-                    color: AppTheme.teal,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _pickImage(ImageSource.gallery);
-                    },
-                  ),
-                  _ImageSourceOption(
-                    icon: Icons.camera_alt_rounded,
-                    label: 'Camera',
-                    color: AppTheme.gold,
-                    onTap: () {
-                      Navigator.pop(ctx);
-                      _pickImage(ImageSource.camera);
-                    },
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-            ],
-          ),
-        ),
+      builder: (dialog) => AlertDialog(
+        title: const Text('Shop logo'),
+        content: TextFormField(initialValue: url, onChanged: (value) => url = value,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(labelText: 'Public HTTPS image URL')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, url.trim()), child: const Text('Save')),
+        ],
       ),
     );
-  }
-
-  Future<void> _pickImage(ImageSource source) async {
-    final vm = context.read<SettingsViewModel>();
-    final path = await vm.pickAndSaveLogoImage(source);
-    if (path != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Row(
-            children: [
-              Icon(Icons.check_circle, color: AppTheme.success),
-              SizedBox(width: 8),
-              Text('Logo updated successfully!'),
-            ],
-          ),
-          backgroundColor: AppTheme.cardDark,
-        ),
-      );
+    if (entered == null || !mounted) return;
+    try {
+      await vm.updateLogo(entered);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
     }
   }
 
@@ -572,7 +526,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Settings'),
+        title: Text('${vm.shopName} · Settings', overflow: TextOverflow.ellipsis),
         actions: [
           if (_editing)
             TextButton(
@@ -582,7 +536,10 @@ class _SettingsPageState extends State<SettingsPage> {
           else
             IconButton(
               icon: const Icon(Icons.edit_rounded),
-              onPressed: () => setState(() => _editing = true),
+              onPressed: () {
+                _shopNameController.text = vm.settings.shopName;
+                setState(() => _editing = true);
+              },
               tooltip: 'Edit',
             ),
         ],
@@ -643,7 +600,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '🏢 ${user.shopName}',
+                                '🏢 ${context.watch<SettingsViewModel>().shopName}',
                                 style: const TextStyle(
                                   color: AppTheme.gold,
                                   fontSize: 12,
@@ -668,109 +625,110 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 20),
 
-          // Cloud Sync (Cleaned up from database branding)
-          _SectionHeader('Cloud Sync'),
-          const SizedBox(height: 10),
-          _SettingsCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ValueListenableBuilder<MongoConnectionStatus>(
-                  valueListenable: MongoService.instance.statusNotifier,
-                  builder: (context, status, _) {
-                    Color statusColor;
-                    String statusText;
-                    IconData statusIcon;
+          if (!kIsWeb) ...[
+            _SectionHeader('Cloud Sync'),
+            const SizedBox(height: 10),
+            _SettingsCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ValueListenableBuilder<ApiConnectionStatus>(
+                    valueListenable: BillingRepository.instance.statusNotifier,
+                    builder: (context, status, _) {
+                      Color statusColor;
+                      String statusText;
+                      IconData statusIcon;
 
-                    switch (status) {
-                      case MongoConnectionStatus.connected:
-                        statusColor = AppTheme.success;
-                        statusText = 'Cloud Sync Active';
-                        statusIcon = Icons.cloud_done_rounded;
-                        break;
-                      case MongoConnectionStatus.connecting:
-                        statusColor = AppTheme.gold;
-                        statusText = 'Connecting to Cloud...';
-                        statusIcon = Icons.cloud_sync_rounded;
-                        break;
-                      case MongoConnectionStatus.error:
-                        statusColor = AppTheme.error;
-                        statusText = 'Offline Mode (Local Storage)';
-                        statusIcon = Icons.cloud_off_rounded;
-                        break;
-                      case MongoConnectionStatus.disconnected:
-                        statusColor = AppTheme.textSecondary;
-                        statusText = 'Offline Mode';
-                        statusIcon = Icons.cloud_off_rounded;
-                        break;
-                    }
+                      switch (status) {
+                        case ApiConnectionStatus.connected:
+                          statusColor = AppTheme.success;
+                          statusText = 'Cloud Sync Active';
+                          statusIcon = Icons.cloud_done_rounded;
+                          break;
+                        case ApiConnectionStatus.connecting:
+                          statusColor = AppTheme.gold;
+                          statusText = 'Connecting to Cloud...';
+                          statusIcon = Icons.cloud_sync_rounded;
+                          break;
+                        case ApiConnectionStatus.error:
+                          statusColor = AppTheme.error;
+                          statusText = 'Offline Mode (Local Storage)';
+                          statusIcon = Icons.cloud_off_rounded;
+                          break;
+                        case ApiConnectionStatus.disconnected:
+                          statusColor = AppTheme.textSecondary;
+                          statusText = 'Offline Mode';
+                          statusIcon = Icons.cloud_off_rounded;
+                          break;
+                      }
 
-                    return Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: statusColor.withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(8),
+                      return Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: statusColor.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(statusIcon, color: statusColor, size: 22),
                           ),
-                          child: Icon(statusIcon, color: statusColor, size: 22),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                statusText,
-                                style: TextStyle(
-                                  color: statusColor,
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  statusText,
+                                  style: TextStyle(
+                                    color: statusColor,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                status == MongoConnectionStatus.connected
-                                    ? 'Automatic real-time cloud backup'
-                                    : 'Bills and settings saved securely on device',
-                                style: const TextStyle(
-                                  color: AppTheme.textSecondary,
-                                  fontSize: 11,
+                                const SizedBox(height: 2),
+                                Text(
+                                  status == ApiConnectionStatus.connected
+                                      ? 'Automatic real-time cloud backup'
+                                      : 'Bills and settings saved securely on device',
+                                  style: const TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 11,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'All bills, payments, packages, and settings are automatically backed up to the cloud with full offline support.',
-                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-                ),
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: _isSyncingCloud ? null : _syncCloud,
-                    icon: _isSyncingCloud
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2, color: AppTheme.primaryDark),
-                          )
-                        : const Icon(Icons.sync_rounded),
-                    label: Text(_isSyncingCloud ? 'Syncing...' : 'Sync Now'),
+                        ],
+                      );
+                    },
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  const Text(
+                    'All bills, payments, packages, and settings are automatically backed up to the cloud with full offline support.',
+                    style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: _isSyncingCloud ? null : _syncCloud,
+                      icon: _isSyncingCloud
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                  strokeWidth: 2, color: AppTheme.primaryDark),
+                            )
+                          : const Icon(Icons.sync_rounded),
+                      label: Text(_isSyncingCloud ? 'Syncing...' : 'Sync Now'),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
 
-          const SizedBox(height: 20),
+            const SizedBox(height: 20),
+          ],
 
           // Business info section
           _SectionHeader('Business Info'),
@@ -797,7 +755,7 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 // Logo preview (No third-party brand default image!)
                 GestureDetector(
-                  onTap: () => _showImageSourcePicker(context),
+                  onTap: () => _editLogo(),
                   child: Stack(
                     alignment: Alignment.bottomRight,
                     children: [
@@ -810,36 +768,29 @@ class _SettingsPageState extends State<SettingsPage> {
                           color: AppTheme.surfaceDark,
                         ),
                         child: ClipOval(
-                          child: vm.logoFile != null
-                              ? Image.file(
-                                  vm.logoFile!,
-                                  width: 120,
-                                  height: 120,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (ctx, err, stack) =>
-                                      const Center(
-                                    child: Icon(Icons.storefront_rounded,
-                                        size: 44, color: AppTheme.gold),
+                          child: LogoImageWidget(
+                            path: vm.logoPath,
+                            width: 120,
+                            height: 120,
+                            fallback: const Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.add_a_photo_outlined,
+                                      size: 38, color: AppTheme.gold),
+                                  SizedBox(height: 6),
+                                  Text(
+                                    'Set logo URL',
+                                    style: TextStyle(
+                                      color: AppTheme.textSecondary,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                )
-                              : const Center(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(Icons.add_a_photo_outlined,
-                                          size: 38, color: AppTheme.gold),
-                                      SizedBox(height: 6),
-                                      Text(
-                                        'Upload Logo',
-                                        style: TextStyle(
-                                          color: AppTheme.textSecondary,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                       Container(
@@ -858,9 +809,9 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  vm.logoFile != null
+                  vm.logoPath != null
                       ? 'Tap to change logo'
-                      : 'Tap to upload studio logo',
+                      : 'Tap to set a shop logo URL',
                   style: const TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 12,
@@ -872,7 +823,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   style:
                       TextStyle(color: AppTheme.textSecondary, fontSize: 11),
                 ),
-                if (vm.logoFile != null) ...[
+                if (vm.logoPath != null) ...[
                   const SizedBox(height: 12),
                   TextButton.icon(
                     onPressed: () async {
@@ -1189,35 +1140,26 @@ class _SettingsPageState extends State<SettingsPage> {
                   style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
-                RadioListTile<String>(
-                  title: const Text('₹ - Indian Rupee Symbol',
-                      style: TextStyle(color: AppTheme.textPrimary)),
-                  subtitle: const Text(
-                      'Default symbol (rendered with Noto/Roboto font fallbacks)',
-                      style: TextStyle(
-                          color: AppTheme.textSecondary, fontSize: 11)),
-                  value: '₹',
+                RadioGroup<String>(
                   groupValue: vm.currencySymbol,
-                  activeColor: AppTheme.gold,
-                  contentPadding: EdgeInsets.zero,
-                  onChanged: (val) {
-                    if (val != null) vm.updateCurrencySymbol(val);
+                  onChanged: (value) async {
+                    if (value == null) return;
+                    try {
+                      await vm.updateCurrencySymbol(value);
+                    } catch (error) {
+                      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+                    }
                   },
-                ),
-                RadioListTile<String>(
-                  title: const Text('Rs. - Standard Text Format',
-                      style: TextStyle(color: AppTheme.textPrimary)),
-                  subtitle: const Text(
-                      '100% fail-safe on all mobile devices, custom ROMs & printers',
-                      style: TextStyle(
-                          color: AppTheme.textSecondary, fontSize: 11)),
-                  value: 'Rs.',
-                  groupValue: vm.currencySymbol,
-                  activeColor: AppTheme.gold,
-                  contentPadding: EdgeInsets.zero,
-                  onChanged: (val) {
-                    if (val != null) vm.updateCurrencySymbol(val);
-                  },
+                  child: const Column(children: [
+                    RadioListTile<String>(
+                      title: Text('₹ - Indian Rupee Symbol'),
+                      value: '₹',
+                    ),
+                    RadioListTile<String>(
+                      title: Text('Rs. - Standard Text Format'),
+                      value: 'Rs.',
+                    ),
+                  ]),
                 ),
               ],
             ),
@@ -1260,7 +1202,7 @@ class _SettingsPageState extends State<SettingsPage> {
                           style: TextStyle(
                               color: AppTheme.textSecondary, fontSize: 12)),
                       Text(
-                        'MK-${vm.settings.lastBillNumber.toString().padLeft(3, '0')}',
+                        'BS-${vm.settings.lastBillNumber.toString().padLeft(3, '0')}',
                         style: const TextStyle(
                           color: AppTheme.gold,
                           fontWeight: FontWeight.w700,
@@ -1342,11 +1284,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 const Icon(Icons.camera_alt_rounded,
                     color: AppTheme.gold, size: 28),
                 const SizedBox(height: 6),
-                const Text('MK Star',
-                    style: TextStyle(
+                Text(vm.shopName,
+                    style: const TextStyle(
                         color: AppTheme.textPrimary,
                         fontWeight: FontWeight.w700)),
-                const Text('Bill Generator v1.0.0 (Cloud Sync Enabled)',
+                const Text('Bill Generator v1.0.0',
                     style: TextStyle(
                         color: AppTheme.textSecondary, fontSize: 12)),
               ],
@@ -1392,51 +1334,6 @@ class _SettingsCard extends StatelessWidget {
         border: Border.all(color: AppTheme.divider),
       ),
       child: child,
-    );
-  }
-}
-
-class _ImageSourceOption extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-
-  const _ImageSourceOption({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: color, size: 32),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

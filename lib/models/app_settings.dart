@@ -21,7 +21,7 @@ class AppSettings extends HiveObject {
   String? logoImagePath;
 
   AppSettings({
-    this.shopName = 'MK Star',
+    this.shopName = '',
     this.autoIncrement = true,
     this.lastBillNumber = 0,
     this.currencySymbol = '₹',
@@ -30,6 +30,7 @@ class AppSettings extends HiveObject {
 
   Map<String, dynamic> toMap() {
     return {
+      'companyName': shopName,
       'shopName': shopName,
       'autoIncrement': autoIncrement,
       'lastBillNumber': lastBillNumber,
@@ -40,8 +41,10 @@ class AppSettings extends HiveObject {
   }
 
   factory AppSettings.fromMap(Map<String, dynamic> map) {
+    final rawCompany =
+        (map['companyName'] as String?) ?? (map['shopName'] as String?) ?? '';
     return AppSettings(
-      shopName: map['shopName'] as String? ?? 'MK Star',
+      shopName: rawCompany.trim(),
       autoIncrement: map['autoIncrement'] as bool? ?? true,
       lastBillNumber: (map['lastBillNumber'] as num?)?.toInt() ?? 0,
       currencySymbol: map['currencySymbol'] as String? ?? '₹',

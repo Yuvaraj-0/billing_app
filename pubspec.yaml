@@ -1,5 +1,5 @@
-name: mk_photo_studio
-description: "MK Photo Studio Bill Generator - Professional billing for photography services"
+name: bill_store
+description: "Bill Store - Professional billing and invoicing"
 publish_to: 'none'
 
 version: 1.0.0+1
@@ -35,18 +35,15 @@ dependencies:
 
   # Utilities
   uuid: ^4.5.1
-  #dot env
-  flutter_dotenv: ^5.2.1
 
   # Swipe to delete
   flutter_slidable: ^3.1.1
-  mongo_dart: ^0.10.10
+  http: ^1.6.0
+  flutter_secure_storage: ^9.2.4
 
   # Image picker for logo/profile upload
   image_picker: ^1.1.2
 
-  # Password hashing
-  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:
@@ -58,5 +55,4 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - .env
     - asserts/

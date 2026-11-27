@@ -1,26 +1,35 @@
-import 'dart:io';
+import 'package:http/http.dart' as http;
+import 'dart:typed_data';
 import 'package:intl/intl.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../../models/invoice/bill.dart';
 import 'number_to_words.dart';
 
 class PdfGenerator {
-  static Future<File> generateBillPdf(Bill bill, String shopName, {String? logoImagePath}) async {
+  static Future<Uint8List> generateBillPdfBytes(Bill bill, String shopName,
+      {String? logoImagePath, Uint8List? logoBytes}) async {
     final pdf = pw.Document();
     final currencyFormat = NumberFormat.currency(locale: 'en_IN', symbol: 'Rs. ');
     final dateFormat = DateFormat('dd/MM/yyyy hh:mm a');
 
-    // Load logo image bytes if path is valid
+    // Load logo image bytes if provided or if path is valid
     pw.MemoryImage? logoImage;
-    if (logoImagePath != null && logoImagePath.isNotEmpty) {
-      final logoFile = File(logoImagePath);
-      if (logoFile.existsSync()) {
-        try {
-          final bytes = await logoFile.readAsBytes();
-          logoImage = pw.MemoryImage(bytes);
-        } catch (_) {}
+    Uint8List? resolvedBytes = logoBytes;
+    final logo = Uri.tryParse(logoImagePath ?? '');
+    if (resolvedBytes == null && logo?.scheme == 'https') {
+      try {
+        final result = await http.get(logo!).timeout(const Duration(seconds: 10));
+        if (result.statusCode == 200) resolvedBytes = result.bodyBytes;
+      } catch (_) {
+        // Invoice generation remains available when the external logo is unavailable.
+      }
+    }
+    if (resolvedBytes != null) {
+      try {
+        logoImage = pw.MemoryImage(resolvedBytes);
+      } catch (_) {
+        // Ignore unsupported image formats.
       }
     }
 
@@ -258,10 +267,7 @@ class PdfGenerator {
       ),
     );
 
-    final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/bill_${bill.billNumber}.pdf');
-    await file.writeAsBytes(await pdf.save());
-    return file;
+    return await pdf.save();
   }
 
   static pw.Widget _totalRow(String label, String value, bool isBold) {

@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/logo_image_widget.dart';
 import '../../core/utils/currency_formatter.dart';
-import '../../core/services/mongo_service.dart';
+import '../../core/services/billing_repository.dart';
 import '../../viewmodels/history_viewmodel.dart';
 import '../../viewmodels/settings_viewmodel.dart';
 import '../../viewmodels/auth_viewmodel.dart';
@@ -130,25 +131,18 @@ class _HomePageState extends State<HomePage> {
                               ),
                               child: Builder(
                                 builder: (context) {
-                                  final logoFile = settings.logoFile;
+                                  final logoPath = settings.logoPath;
                                   return ClipRRect(
                                     borderRadius: BorderRadius.circular(9),
-                                    child: logoFile != null
-                                        ? Image.file(
-                                            logoFile,
-                                            width: 42,
-                                            height: 42,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (ctx, err, stack) =>
-                                                const Center(
-                                              child: Icon(Icons.camera_alt_rounded,
-                                                  color: AppTheme.gold, size: 24),
-                                            ),
-                                          )
-                                        : const Center(
-                                            child: Icon(Icons.camera_alt_rounded,
-                                                color: AppTheme.gold, size: 24),
-                                          ),
+                                    child: LogoImageWidget(
+                                      path: logoPath,
+                                      width: 42,
+                                      height: 42,
+                                      fallback: const Center(
+                                        child: Icon(Icons.camera_alt_rounded,
+                                            color: AppTheme.gold, size: 24),
+                                      ),
+                                    ),
                                   );
                                 },
                               ),
@@ -195,10 +189,10 @@ class _HomePageState extends State<HomePage> {
                                 fontSize: 12,
                               ),
                             ),
-                            ValueListenableBuilder<MongoConnectionStatus>(
-                              valueListenable: MongoService.instance.statusNotifier,
+                            ValueListenableBuilder<ApiConnectionStatus>(
+                              valueListenable: BillingRepository.instance.statusNotifier,
                               builder: (context, status, _) {
-                                final isConnected = status == MongoConnectionStatus.connected;
+                                final isConnected = status == ApiConnectionStatus.connected;
                                 return Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [

@@ -1,11 +1,11 @@
 {
-    "name": "MK Star",
-    "short_name": "MK Star",
+    "name": "Bill Store",
+    "short_name": "Bill Store",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0D0D2E",
     "theme_color": "#1A237E",
-    "description": "MK Star - Professional Photography Billing and Invoicing",
+    "description": "Bill Store - Professional billing and invoicing",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

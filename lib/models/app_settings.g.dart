@@ -17,7 +17,7 @@ class AppSettingsAdapter extends TypeAdapter<AppSettings> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return AppSettings(
-      shopName: (fields[0] as String?) ?? 'MK Star',
+      shopName: (fields[0] as String?) ?? 'Bill Store',
       autoIncrement: (fields[2] as bool?) ?? true,
       lastBillNumber: (fields[3] as int?) ?? 0,
       currencySymbol: (fields[4] as String?) ?? '₹',

@@ -1,9 +1,9 @@
 class AppConstants {
   // App Info
-  static const String appName = 'MK Star';
-  static const String defaultShopName = 'MK Star';
-  static const String tagline = 'Photography Services';
-  static const String billNumberPrefix = 'MK-';
+  static const String appName = "Bill Store";
+  static const String defaultShopName = "Bill Store";
+  static const String tagline = 'Billing & Invoicing';
+  static const String billNumberPrefix = 'INV-';
   static const String currencySymbol = '₹';
 
   // Hive Box Names

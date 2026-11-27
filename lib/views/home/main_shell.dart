@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../viewmodels/history_viewmodel.dart';
+import '../../viewmodels/settings_viewmodel.dart';
 import '../generate_bill/generate_bill_page.dart';
 import '../history/history_page.dart';
 import '../settings/settings_page.dart';
@@ -14,7 +17,52 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
+  Timer? _syncTimer;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _startSyncTimer();
+    }
+  }
+
+  @override
+  void dispose() {
+    _syncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncTimer?.cancel();
+    if (state == AppLifecycleState.resumed) {
+      _startSyncTimer();
+      _refresh();
+    }
+  }
+
+  void _startSyncTimer() {
+    _syncTimer = Timer.periodic(const Duration(seconds: 30), (_) => _refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing) return;
+    _refreshing = true;
+    try {
+      await Future.wait([
+        context.read<HistoryViewModel>().loadBills(),
+        context.read<SettingsViewModel>().refresh(),
+      ]);
+    } finally {
+      _refreshing = false;
+    }
+  }
+
   int _currentIndex = 0;
 
   final List<Widget> _pages = const [
@@ -45,9 +93,7 @@ class _MainShellState extends State<MainShell> {
         child: BottomNavigationBar(
           currentIndex: _currentIndex,
           onTap: (index) {
-            if (index == 2) {
-              context.read<HistoryViewModel>().loadBills();
-            }
+            _refresh();
             setState(() => _currentIndex = index);
           },
           items: const [

@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
 import '../../viewmodels/auth_viewmodel.dart';
-import '../../viewmodels/history_viewmodel.dart';
-import '../../viewmodels/settings_viewmodel.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key});
@@ -24,7 +22,7 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
 
   // Sign up controllers
   final _signupNameController = TextEditingController();
-  final _signupShopController = TextEditingController(text: 'MK Star');
+  final _signupShopController = TextEditingController();
   final _signupEmailController = TextEditingController();
   final _signupPasswordController = TextEditingController();
   final _signupConfirmPasswordController = TextEditingController();
@@ -53,43 +51,78 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
     if (!_loginFormKey.currentState!.validate()) return;
 
     final authVm = context.read<AuthViewModel>();
-    final success = await authVm.login(
+    await authVm.login(
       email: _loginEmailController.text,
       password: _loginPasswordController.text,
     );
 
-    if (success && mounted) {
-      final user = authVm.currentUser;
-      if (user != null) {
-        context.read<HistoryViewModel>().setCurrentUser(user.id);
-        context.read<SettingsViewModel>().init(
-          userId: user.id,
-          initialShopName: user.shopName,
-        );
-      }
-    }
   }
 
   Future<void> _handleSignup() async {
     if (!_signupFormKey.currentState!.validate()) return;
 
     final authVm = context.read<AuthViewModel>();
-    final success = await authVm.signup(
+    await authVm.signup(
       name: _signupNameController.text,
       email: _signupEmailController.text,
       password: _signupPasswordController.text,
       shopName: _signupShopController.text,
     );
 
-    if (success && mounted) {
-      final user = authVm.currentUser;
-      if (user != null) {
-        context.read<HistoryViewModel>().setCurrentUser(user.id);
-        context.read<SettingsViewModel>().init(
-          userId: user.id,
-          initialShopName: user.shopName,
+  }
+
+  Future<void> _passwordReset() async {
+    var email = _loginEmailController.text.trim();
+    var token = '';
+    var password = '';
+    var sent = false;
+    var busy = false;
+    String? error;
+    final auth = context.read<AuthViewModel>();
+    final completed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, update) {
+        return AlertDialog(
+          title: const Text('Reset password'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (!sent)
+              TextFormField(initialValue: email, onChanged: (value) => email = value,
+                decoration: const InputDecoration(labelText: 'Email address'))
+            else ...[
+              const Text('If an account exists, a reset code will arrive by email.'),
+              TextField(onChanged: (value) => token = value,
+                decoration: const InputDecoration(labelText: 'Reset code')),
+              TextField(obscureText: true, onChanged: (value) => password = value,
+                decoration: const InputDecoration(labelText: 'New password')),
+            ],
+            if (error != null) Text(error!),
+          ]),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(dialog), child: const Text('Cancel')),
+            FilledButton(
+              onPressed: busy ? null : () async {
+                update(() { busy = true; error = null; });
+                try {
+                  await auth.resetPassword(sent ? 'reset' : 'forgot',
+                    sent ? {'token': token.trim(), 'password': password} : {'email': email});
+                  if (!dialog.mounted) return;
+                  if (sent) {
+                    Navigator.pop(dialog, true);
+                    return;
+                  }
+                  update(() { sent = true; busy = false; });
+                } catch (exception) {
+                  if (dialog.mounted) update(() { error = exception.toString(); busy = false; });
+                }
+              },
+              child: Text(sent ? 'Set password' : 'Email reset code'),
+            ),
+          ],
         );
-      }
+      }),
+    );
+    if (completed == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password updated. Sign in with your new password.')));
     }
   }
 
@@ -143,7 +176,7 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
                     ),
                     const SizedBox(height: 12),
                     const Text(
-                      'MK STAR',
+                      'Bill Store',
                       style: TextStyle(
                         color: AppTheme.gold,
                         fontSize: 26,
@@ -152,7 +185,7 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
                       ),
                     ),
                     const Text(
-                      'Photography Studio Invoicing System',
+                      'Billing & Invoicing',
                       style: TextStyle(
                         color: Colors.white70,
                         fontSize: 12,
@@ -320,6 +353,8 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
               return null;
             },
           ),
+          TextButton(onPressed: authVm.isLoading ? null : _passwordReset,
+            child: const Text('Forgot password?')),
           const SizedBox(height: 22),
           ElevatedButton(
             onPressed: authVm.isLoading ? null : _handleLogin,
@@ -375,11 +410,11 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
             controller: _signupShopController,
             style: const TextStyle(color: AppTheme.textPrimary),
             decoration: const InputDecoration(
-              labelText: 'Studio / Shop Name',
+              labelText: 'Company / Shop name',
               prefixIcon: Icon(Icons.storefront_rounded),
             ),
             validator: (v) {
-              if (v == null || v.trim().isEmpty) return 'Enter your studio name';
+              if (v == null || v.trim().isEmpty) return 'Enter your company or shop name';
               return null;
             },
           ),
@@ -415,7 +450,7 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
               ),
             ),
             validator: (v) {
-              if (v == null || v.length < 6) return 'Password must be at least 6 characters';
+              if (v == null || v.length < 8) return 'Password must be at least 8 characters';
               return null;
             },
           ),

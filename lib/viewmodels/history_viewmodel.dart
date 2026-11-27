@@ -1,8 +1,6 @@
 import 'package:flutter/foundation.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import '../models/invoice/bill.dart';
-import '../constants/app_constants.dart';
-import '../core/services/mongo_service.dart';
+import '../core/services/billing_repository.dart';
 
 enum DateFilter { all, today, thisWeek, thisMonth }
 
@@ -192,25 +190,19 @@ class HistoryViewModel extends ChangeNotifier {
     loadBills();
   }
 
-  void loadBills({String? userId}) {
+  int _request = 0;
+
+  Future<void> loadBills({String? userId}) async {
     if (userId != null) _currentUserId = userId;
-    final box = Hive.box<Bill>(AppConstants.billsBoxName);
-    if (_currentUserId != null && _currentUserId!.isNotEmpty) {
-      // Assign legacy bills with no userId to current user
-      for (final b in box.values) {
-        if (b.userId == null || b.userId!.isEmpty) {
-          b.userId = _currentUserId;
-          b.save();
-        }
-      }
-      _allBills = box.values.where((b) => b.userId == _currentUserId).toList();
-    } else {
-      _allBills = box.values.toList();
+    try {
+      await refreshBills();
+    } catch (error) {
+      debugPrint(error.toString());
     }
-    notifyListeners();
   }
 
   void clearBills() {
+    _request++;
     _allBills = [];
     _currentUserId = null;
     notifyListeners();
@@ -227,19 +219,21 @@ class HistoryViewModel extends ChangeNotifier {
   }
 
   Future<void> deleteBill(Bill bill) async {
-    final billNumber = bill.billNumber;
-    final uid = bill.userId ?? _currentUserId;
-    await bill.delete();
-    MongoService.instance.deleteBill(billNumber, userId: uid);
-    loadBills();
+    await BillingRepository.instance.deleteBill(bill.billNumber);
+    await refreshBills();
   }
 
-  Future<int> syncWithMongo({String? userId}) async {
-    final uid = userId ?? _currentUserId;
-    if (uid == null || uid.isEmpty) return 0;
-    final box = Hive.box<Bill>(AppConstants.billsBoxName);
-    final count = await MongoService.instance.syncAllBills(box, userId: uid);
-    loadBills(userId: uid);
-    return count;
+  Future<int> refreshBills({String? userId}) async {
+    final request = ++_request;
+    final rows = await BillingRepository.instance.getBills();
+    if (request != _request) return 0;
+    _allBills = rows;
+    notifyListeners();
+    return rows.length;
+  }
+  @override
+  void dispose() {
+    _request++;
+    super.dispose();
   }
 }

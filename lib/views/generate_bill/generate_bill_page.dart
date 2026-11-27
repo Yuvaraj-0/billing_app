@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/logo_image_widget.dart';
 import '../../viewmodels/bill_form_viewmodel.dart';
 import '../../viewmodels/settings_viewmodel.dart';
 import '../../viewmodels/history_viewmodel.dart';
@@ -55,8 +56,6 @@ class _GenerateBillPageState extends State<GenerateBillPage> {
         context.read<BillFormViewModel>().initForEdit(bill);
         setState(() {});
       } else {
-        final settings = context.read<SettingsViewModel>();
-        _billNumber = settings.generateBillNumber();
         context.read<BillFormViewModel>().reset();
         setState(() {});
       }
@@ -329,10 +328,9 @@ class _GenerateBillPageState extends State<GenerateBillPage> {
     _advanceController.clear();
     _comboPriceController.clear();
     context.read<BillFormViewModel>().reset();
-    final settings = context.read<SettingsViewModel>();
     setState(() {
       _billDate = DateTime.now();
-      _billNumber = settings.generateBillNumber();
+      _billNumber = '';
     });
   }
 
@@ -374,7 +372,7 @@ class _GenerateBillPageState extends State<GenerateBillPage> {
                           children: [
                             Builder(
                               builder: (context) {
-                                final logoFile = settings.logoFile;
+                                final logoPath = settings.logoPath;
                                 return Container(
                                   width: 28,
                                   height: 28,
@@ -383,18 +381,13 @@ class _GenerateBillPageState extends State<GenerateBillPage> {
                                     border: Border.all(color: AppTheme.gold.withValues(alpha: 0.5), width: 1.5),
                                   ),
                                   child: ClipOval(
-                                    child: logoFile != null
-                                        ? Image.file(
-                                            logoFile,
-                                            width: 28,
-                                            height: 28,
-                                            fit: BoxFit.cover,
-                                            errorBuilder: (ctx, err, stack) =>
-                                                const Icon(Icons.camera_alt_rounded,
-                                                    size: 16, color: AppTheme.gold),
-                                          )
-                                        : const Icon(Icons.camera_alt_rounded,
-                                            size: 16, color: AppTheme.gold),
+                                    child: LogoImageWidget(
+                                      path: logoPath,
+                                      width: 28,
+                                      height: 28,
+                                      fallback: const Icon(Icons.camera_alt_rounded,
+                                          size: 16, color: AppTheme.gold),
+                                    ),
                                   ),
                                 );
                               },
@@ -438,7 +431,7 @@ class _GenerateBillPageState extends State<GenerateBillPage> {
                           Expanded(
                             child: _InfoChip(
                               label: 'Bill No',
-                              value: _billNumber,
+                              value: _billNumber.isEmpty ? 'Assigned on save' : _billNumber,
                               icon: Icons.tag_rounded,
                               color: AppTheme.gold,
                             ),
@@ -520,7 +513,7 @@ class _GenerateBillPageState extends State<GenerateBillPage> {
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           itemCount: settings.packages.length,
-                          separatorBuilder: (_, __) => const SizedBox(width: 8),
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
                           itemBuilder: (context, idx) {
                             final pkg = settings.packages[idx];
                             final isApplied =

@@ -60,3 +60,7 @@ key.properties
 
 # macOS
 .DS_Store
+
+# Node dependencies and private legacy migration exports
+/backend/node_modules/
+bill-store-legacy*.json

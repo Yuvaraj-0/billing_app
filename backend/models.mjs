@@ -8,6 +8,8 @@ export const User = mongoose.model('User', new Schema({
   passwordHash: { type: String, select: false },
   ...Object.fromEntries(profileFields.map(field => [field, { type: String, default: '' }])),
   invoiceCounter: { type: Number, default: 0 },
+  logoImage: { type: Buffer, select: false },
+  logoContentType: String,
   legacyIds: Schema.Types.Mixed,
   passwordChangedAt: Date,
 }, { timestamps: true, collection: 'users' }));

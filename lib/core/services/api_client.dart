@@ -17,7 +17,10 @@ class ApiClient {
   static final instance = ApiClient();
   static const _storage = FlutterSecureStorage();
   static const _key = 'bill_store_refresh';
-  static const _base = String.fromEnvironment('API_BASE_URL');
+  static const _base = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'https://billing-app-scbj.onrender.com',
+  );
   String? _access, _refresh;
   Future<void>? _refreshing;
   int _sessionVersion = 0;
@@ -72,6 +75,7 @@ class ApiClient {
     String path, [
     Object? body,
     bool authenticated = true,
+    String? contentType,
   ]) async {
     final base = Uri.tryParse(_base);
     if (base == null ||
@@ -93,8 +97,12 @@ class ApiClient {
         req.headers['Authorization'] = 'Bearer $_access';
       }
       if (body != null) {
-        req.headers['Content-Type'] = 'application/json';
-        req.body = jsonEncode(body);
+        req.headers['Content-Type'] = contentType ?? 'application/json';
+        if (contentType != null) {
+          req.bodyBytes = body as List<int>;
+        } else {
+          req.body = jsonEncode(body);
+        }
       }
       final response = await req.send().timeout(const Duration(seconds: 20));
       return http.Response.fromStream(

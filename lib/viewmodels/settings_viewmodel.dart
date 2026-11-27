@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/app_settings.dart';
 import '../models/package_model.dart';
 import '../models/user_model.dart';
@@ -142,6 +143,22 @@ class SettingsViewModel extends ChangeNotifier {
 
   Future<void> updateShopName(String name) =>
       _updateProfile({'companyName': name});
+
+  Future<void> uploadGalleryLogo() async {
+    final image = await ImagePicker().pickImage(
+      source: ImageSource.gallery, maxWidth: 800, maxHeight: 800, imageQuality: 85,
+    );
+    if (image == null || _disposed) return;
+    final bytes = await image.readAsBytes();
+    if (bytes.length > 2 * 1024 * 1024) throw Exception('Choose an image smaller than 2 MB');
+    final contentType = bytes.length > 2 && bytes[0] == 255 && bytes[1] == 216
+        ? 'image/jpeg' : 'image/png';
+    final row = await _api.request('POST', '/users/me/logo', bytes, true, contentType)
+        as Map<String, dynamic>;
+    if (_disposed) return;
+    _user = UserModel.fromMap(row);
+    notifyListeners();
+  }
 
   Future<void> updateLogo(String url) => _updateProfile({'logoUrl': url});
 

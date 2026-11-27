@@ -21,6 +21,7 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   late TextEditingController _shopNameController;
   bool _editing = false;
+  bool _uploadingLogo = false;
   bool _isSyncingCloud = false;
 
   @override
@@ -235,6 +236,17 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _editLogo() async {
     final vm = context.read<SettingsViewModel>();
+    if (!kIsWeb) {
+      setState(() => _uploadingLogo = true);
+      try {
+        await vm.uploadGalleryLogo();
+      } catch (error) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      } finally {
+        if (mounted) setState(() => _uploadingLogo = false);
+      }
+      return;
+    }
     var url = vm.logoPath ?? '';
     final entered = await showDialog<String>(
       context: context,
@@ -755,7 +767,7 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 // Logo preview (No third-party brand default image!)
                 GestureDetector(
-                  onTap: () => _editLogo(),
+                  onTap: _uploadingLogo ? null : () => _editLogo(),
                   child: Stack(
                     alignment: Alignment.bottomRight,
                     children: [
@@ -772,7 +784,7 @@ class _SettingsPageState extends State<SettingsPage> {
                             path: vm.logoPath,
                             width: 120,
                             height: 120,
-                            fallback: const Center(
+                            fallback: Center(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
@@ -780,7 +792,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                       size: 38, color: AppTheme.gold),
                                   SizedBox(height: 6),
                                   Text(
-                                    'Set logo URL',
+                                    kIsWeb ? 'Set logo URL' : 'Choose from gallery',
                                     style: TextStyle(
                                       color: AppTheme.textSecondary,
                                       fontSize: 11,
@@ -811,7 +823,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 Text(
                   vm.logoPath != null
                       ? 'Tap to change logo'
-                      : 'Tap to set a shop logo URL',
+                      : (_uploadingLogo ? 'Uploading logo...' : (kIsWeb ? 'Tap to set a shop logo URL' : 'Tap to choose from gallery')),
                   style: const TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 12,

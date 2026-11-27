@@ -1,6 +1,6 @@
 # Bill Store
 
-Flutter Android and web use the same Express API and MongoDB database. Configure the API URL at build time with `--dart-define=API_BASE_URL=...`. Android stores its refresh token in secure storage. Web keeps tokens in memory and asks for sign-in after a full reload. Both clients load shared data after sign-in, save changes directly to the API, and refresh on navigation, on app resume, and every 30 seconds while active. Android settings also offer a manual refresh.
+Flutter Android and web use the same Express API and MongoDB database. Both clients default to `https://billing-app-scbj.onrender.com`. Override the API URL at build time with `--dart-define=API_BASE_URL=...`. Android stores its refresh token in secure storage. Web keeps tokens in memory and asks for sign-in after a full reload. Both clients load shared data after sign-in, save changes directly to the API, and refresh on navigation, on app resume, and every 30 seconds while active. Android settings also offer a manual refresh.
 
 ## Run locally
 
@@ -36,8 +36,8 @@ Rotate the Atlas database credential embedded in legacy app builds. In Atlas Net
 Build the Flutter web app and publish `build/web` to Netlify. Build the APK with the same HTTPS API URL. The Android application ID is retained. This checkout uses debug signing for its release variant. Configure the original production signing key before building an in-place production update or a legacy exporter for a production installation.
 
 ```sh
-flutter build web --dart-define=API_BASE_URL=https://your-api.onrender.com
-flutter build apk --dart-define=API_BASE_URL=https://your-api.onrender.com
+flutter build web --dart-define=API_BASE_URL=https://billing-app-scbj.onrender.com
+flutter build apk --dart-define=API_BASE_URL=https://billing-app-scbj.onrender.com
 cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/BillStore.apk
 ```
 

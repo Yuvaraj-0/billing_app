@@ -153,6 +153,26 @@ app.get('/auth/me', auth, async (req, res) => {
   if (!user) return fail(res, 401, 'Sign in required');
   res.json(publicUser(user));
 });
+app.post('/users/me/logo', auth, express.raw({ type: ['image/jpeg', 'image/png'], limit: '2mb' }), async (req, res) => {
+  const bytes = req.body;
+  const png = Buffer.isBuffer(bytes) && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const jpeg = Buffer.isBuffer(bytes) && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+  if (!png && !jpeg) return fail(res, 400, 'Choose a JPEG or PNG image');
+  const version = randomBytes(12).toString('hex');
+  const logoUrl = req.protocol + '://' + req.get('host') + '/users/' + req.userId + '/logo?v=' + version;
+  const user = await User.findByIdAndUpdate(req.userId, {
+    logoImage: bytes, logoContentType: png ? 'image/png' : 'image/jpeg', logoUrl,
+  }, { returnDocument: 'after' });
+  res.json(publicUser(user));
+});
+app.get('/users/:id/logo', async (req, res) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.sendStatus(404);
+  const user = await User.findById(req.params.id).select('+logoImage');
+  if (!user?.logoImage) return res.sendStatus(404);
+  res.set('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.set('Cache-Control', 'no-cache');
+  res.type(user.logoContentType).send(user.logoImage);
+});
 app.put('/users/me', auth, async (req, res) => {
   const user = await User.findByIdAndUpdate(req.userId, profile.parse(req.body), { returnDocument: 'after' });
   res.json(publicUser(user));
